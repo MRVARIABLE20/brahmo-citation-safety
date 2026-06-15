@@ -1,8 +1,288 @@
-# Brahmo Citation Safety - Architecture
+# Brahmo Citation Safety Engine
 
-This document breaks down the end-to-end architecture and individual subprocesses of the Brahmo Citation Safety application.
+AI Legal Assistant with hallucination detection for Indian law — built with Next.js, Supabase, and Indian Kanoon API.
 
-## End-to-End Workflow
+---
+
+## The Problem — Why This Exists
+
+Imagine you ask a very smart robot to write a legal document for you. The robot writes beautifully — but it **makes up fake court cases** and presents them as real ones. It even gives them realistic-sounding names and numbers so nobody notices.
+
+In everyday life, that is annoying. **In law, it is catastrophic.** A lawyer who submits a fake case citation to a judge can face contempt of court, disbarment, and their client can lose the case entirely.
+
+This is called **AI hallucination** — and it happens with every major AI model today, including GPT-4, Claude, and Gemini. They confidently invent Indian Supreme Court cases that have never existed.
+
+**Brahmo Citation Safety Engine** sits between the AI and the lawyer. It reads the AI's output, finds every legal citation, and checks each one against India's real court database before the lawyer ever sees the document.
+
+---
+
+## What This Tool Does (Plain English)
+
+Think of it like a **spell-checker, but for fake court cases**.
+
+Here is what happens when you paste an AI-generated legal draft into this tool:
+
+1. **It finds all the court case references** — things like `(2021) 3 SCC 450` or `AIR 2019 SC 100`. These are called **citations**.
+
+2. **It cleans them up** — if the AI wrote the citation in a slightly wrong format, the tool corrects it automatically.
+
+3. **It does a quick sanity check** — if the AI claims a case is from the year 2028, the tool knows that is impossible and flags it immediately, without even looking it up.
+
+4. **It checks them against a real database** — it searches Indian Kanoon, a database of 25+ million real Indian court judgments, to see if the case actually exists.
+
+5. **It checks the names** — sometimes the AI gets the citation number right but attaches the wrong people's names to it. The tool catches that too.
+
+6. **It converts old laws to new ones** — India replaced the IPC (Indian Penal Code) with the BNS (Bharatiya Nyaya Sanhita) in 2024. If the AI uses the old law numbers, the tool alerts the lawyer with the correct new ones.
+
+7. **It highlights everything in colour** — green for real, red for fake, yellow for suspicious — so the lawyer can see problems at a glance.
+
+---
+
+## Key Concepts Explained
+
+### What Is a Legal Citation?
+
+A legal citation is a short code that points to a specific court judgment. It is like a book's ISBN number — it uniquely identifies the case.
+
+**Example:** `(2021) 10 SCC 1`  
+This means: year 2021, volume 10 of the Supreme Court Cases reporter, page 1.
+
+If a lawyer cites this in court, the judge can look it up immediately to verify it. If the citation is fake, there is nothing to look up — and the lawyer is in serious trouble.
+
+### What Is a Hallucination?
+
+When an AI "hallucinates", it generates text that sounds completely convincing but is factually wrong. In legal drafting, this means the AI invents court cases — with realistic names, years, and citation numbers — that never actually happened.
+
+This is not the AI lying on purpose. It simply does not know what is real. It has learned the *format* of citations perfectly but has no way to verify whether the specific case it is generating actually exists.
+
+### The 6 Indian Citation Formats Supported
+
+| Format | Example | What It Means |
+|---|---|---|
+| SCC | `(2024) 3 SCC 45` | Supreme Court Cases reporter, vol. 3, page 45 |
+| AIR | `AIR 2023 SC 100` | All India Reporter, Supreme Court, page 100 |
+| SCC OnLine | `2024 SCC OnLine SC 500` | SCC Online database reference |
+| Cri LJ | `2023 Cri LJ 1234` | Criminal Law Journal, page 1234 |
+| SCR | `[2022] 1 SCR 100` | Supreme Court Reports (official), vol. 1, page 100 |
+| MANU | `MANU/SC/0123/2024` | Manupatra database reference |
+
+### The IPC → BNS Law Reform (Why It Matters)
+
+In 2024, India replaced three major criminal laws with new ones:
+
+| Old Law | New Law | Effective |
+|---|---|---|
+| Indian Penal Code (IPC), 1860 | Bharatiya Nyaya Sanhita (BNS), 2023 | 1 July 2024 |
+| Code of Criminal Procedure (CrPC), 1973 | Bharatiya Nagarik Suraksha Sanhita (BNSS), 2023 | 1 July 2024 |
+| Indian Evidence Act (IEA), 1872 | Bharatiya Sakshya Adhiniyam (BSA), 2023 | 1 July 2024 |
+
+Because AI models were trained before 2024, they still write `IPC Section 302` instead of `BNS Section 101`. Using the old section numbers in a post-July 2024 legal document is a substantive error. The tool detects all such references and alerts the lawyer with the correct new section.
+
+This tool covers **21 IPC → BNS mappings, 8 CrPC → BNSS mappings, and 1 IEA → BSA mapping** (30 total).
+
+### What the Status Labels Mean
+
+After checking, each citation gets one of these labels:
+
+| Label | Colour | What It Means |
+|---|---|---|
+| **VERIFIED** | Green | Found in Indian Kanoon, and the case name matches |
+| **CORRECTED** | Blue | Found in Indian Kanoon after reformatting the citation |
+| **NAME_MISMATCH** | Orange | The citation number exists, but the AI attached the wrong case name to it |
+| **UNVERIFIED** | Yellow | Could not be found in Indian Kanoon (may be fake or too obscure) |
+| **REMOVED** | Red | Mathematically impossible — flagged before any lookup was made |
+
+### The 4 Hallucination Pre-Filter Rules
+
+Before spending money on an API call, the tool checks 4 logical rules. If any rule fails, the citation is immediately marked **REMOVED** — no network call needed:
+
+| Rule | What It Checks | Example It Catches |
+|---|---|---|
+| **Future year** | Year > 2026 | `(2028) 3 SCC 10` — cannot exist yet |
+| **Impossible SCC/SCR volume** | Volume number > 25 | `(2023) 47 SCC 1` — SCC only publishes ~15 volumes/year |
+| **Impossible page number** | Page number > 5000 | `AIR 2020 SC 99999` — no reporter has this many pages |
+| **Pre-modern date** | Year < 1900 | `AIR 1850 SC 1` — Indian law reports did not exist before 1900 |
+
+---
+
+## Tech Stack
+
+| Layer | Technology |
+|---|---|
+| Frontend | Next.js 16 + React 19 + Tailwind CSS v4 |
+| Backend | Next.js API Routes (Edge-compatible) |
+| Database / Cache | Supabase (PostgreSQL) |
+| Citation Verification | Indian Kanoon API — 25M+ Indian judgments (1950–present) |
+| LLM | Anthropic / OpenAI / Google Gemini (auto-detected from API key) |
+| Language | TypeScript 5 |
+| Tests | Jest + ts-jest |
+
+---
+
+## Data Sources
+
+### Indian Kanoon API
+- **Coverage:** Supreme Court, High Courts, and Tribunals — judgments from 1950 to present (25M+ documents)
+- **Used for:** Searching citations (`/search/`), fetching case titles and authority scores (`/docmeta/`)
+- **Cost:** ₹0.50 per search call, ₹0.30 per metadata call — results are cached in Supabase to avoid repeat charges
+
+### Supabase Database
+Three tables power the pipeline at runtime:
+
+| Table | Rows | Purpose |
+|---|---|---|
+| `citation_patterns` | 6 | Regex rules for each of the 6 citation formats |
+| `section_mappings` | 30 | IPC/CrPC/IEA → BNS/BNSS/BSA conversion table |
+| `verification_cache` | grows at runtime | Stores past Indian Kanoon results so repeated citations are free |
+
+**Sources for the mapping data:** Ministry of Home Affairs gazette notifications, PRS Legislative Research comparative analysis, Bar Council of India circulars, and Supreme Court of India citation style guides.
+
+### Fallback Behaviour
+If Supabase is unavailable, the pipeline falls back to hardcoded in-memory constants (6 regex patterns in `citation-extractor.ts`, 30 mappings in `section-normalizer.ts`). Citation extraction and section normalization work at 100% uptime even without a database connection.
+
+---
+
+## End-to-End Setup
+
+### Prerequisites
+
+- **Node.js v18+** — [nodejs.org](https://nodejs.org)
+- **Supabase account** (free tier is enough) — [supabase.com](https://supabase.com)
+- **LLM API key** — Anthropic, OpenAI, or Google Gemini (free tier is sufficient)
+- **Indian Kanoon API key** — [api.indiankanoon.org/signup](https://api.indiankanoon.org/signup/) (₹500 free credit included on sign-up)
+
+---
+
+### Step 1 — Clone the repository
+
+```bash
+git clone https://github.com/MRVARIABLE20/brahmo-citation-safety.git
+cd brahmo-citation-safety
+```
+
+---
+
+### Step 2 — Install dependencies
+
+```bash
+npm install
+```
+
+---
+
+### Step 3 — Configure environment variables
+
+Copy the example file and fill in your keys:
+
+```bash
+cp .env.local.example .env.local
+```
+
+Open `.env.local` and set:
+
+```env
+NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=your_supabase_anon_key
+
+LLM_API_KEY=your_llm_key          # sk-ant-... (Anthropic)  /  sk-... (OpenAI)  /  AIza... (Gemini)
+INDIAN_KANOON_API_KEY=your_ik_key
+
+# Required only for the one-time DB seed script (scripts/db-setup.mjs)
+SUPABASE_SERVICE_KEY=your_supabase_service_role_key
+```
+
+#### LLM Provider Auto-Detection
+
+The app detects your provider automatically from the key prefix — no extra config needed:
+
+| Key prefix | Provider | Model used |
+|---|---|---|
+| `sk-ant-` | Anthropic | `claude-3-5-haiku-20241022` |
+| `AIza` | Google Gemini | `gemini-1.5-flash` |
+| `sk-` (default) | OpenAI | `gpt-4o-mini` |
+
+---
+
+### Step 4 — Set up the Supabase database
+
+1. Go to your Supabase project → **SQL Editor**
+2. Run the two files below **in order**:
+
+```
+supabase/schema.sql   ← Creates 3 tables: citation_patterns, section_mappings, verification_cache
+supabase/seed.sql     ← Loads 6 citation patterns + 30 IPC→BNS section mappings
+```
+
+3. Verify in **Table Editor**:
+   - `citation_patterns` → 6 rows
+   - `section_mappings` → 30 rows
+   - `verification_cache` → 0 rows (populated automatically at runtime)
+
+---
+
+### Step 5 — Run the app
+
+```bash
+npm run dev
+```
+
+Open [http://localhost:3000](http://localhost:3000)
+
+Paste any AI-generated Indian legal text into the input box and click **Check Citations**.
+
+---
+
+### Optional — Run tests
+
+```bash
+npm test
+```
+
+Covers citation extraction, all 4 hallucination pre-filter rules, and section normalizer mappings.
+
+---
+
+## Project Structure
+
+```
+brahmo-citation-safety/
+├── src/
+│   ├── app/
+│   │   ├── page.tsx                        ← Main UI page
+│   │   └── api/
+│   │       ├── citation-check/route.ts     ← Full citation pipeline (extract → verify → annotate)
+│   │       ├── normalize-sections/route.ts ← IPC → BNS conversion
+│   │       ├── llm/route.ts                ← Multi-provider LLM proxy (generic + enhanced)
+│   │       └── indian-kanoon/route.ts      ← Indian Kanoon API proxy
+│   ├── components/
+│   │   ├── CitationAlerts.tsx              ← Per-citation status badges
+│   │   ├── VerificationReport.tsx          ← Accuracy bar, stats grid, top precedents
+│   │   ├── SectionAlerts.tsx               ← IPC → BNS warnings
+│   │   ├── MatterCard.tsx
+│   │   └── ResponseComparison.tsx
+│   └── lib/
+│       ├── citation-extractor.ts           ← 6 Indian citation regex patterns + canonicaliser
+│       ├── hallucination-detector.ts       ← 4 deterministic pre-filter rules
+│       ├── citation-verifier.ts            ← Indian Kanoon API verification + Supabase cache
+│       ├── section-normalizer.ts           ← 30 IPC/CrPC/IEA → BNS/BNSS/BSA mappings
+│       ├── citation-annotator.ts           ← Badge injection + report generation
+│       ├── supabase.ts                     ← Supabase client
+│       └── types.ts                        ← Shared TypeScript types
+├── supabase/
+│   ├── schema.sql                          ← Database schema
+│   └── seed.sql                            ← Seed data (patterns + mappings)
+├── __tests__/                              ← Jest unit tests
+├── .env.local.example
+└── package.json
+```
+
+---
+
+## Architecture
+
+This section breaks down the end-to-end architecture and each subprocess of the pipeline.
+
+### End-to-End Workflow
 
 > **Colour legend:** 🔵 User/Input · 🟣 Frontend · 🟢 Process/Success · 🟡 Database · 🟠 External API · 🔴 Failure/Removed · 🟨 Warning
 
