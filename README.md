@@ -170,7 +170,73 @@ npm install
 
 ---
 
-### Step 3 — Configure environment variables
+### Step 3 — Get Your API Keys
+
+You need 4 sets of credentials before you can fill in the `.env.local` file. Here is exactly where to get each one.
+
+---
+
+#### A. Supabase Keys (Free)
+
+Supabase is the database. You need 3 values from it.
+
+1. Go to [supabase.com](https://supabase.com) and click **Start your project** — sign in with GitHub.
+2. Click **New Project**, give it a name (e.g. `brahmo`), choose a region, set a database password, and click **Create new project**. Wait ~1 minute for it to provision.
+3. In your project dashboard, go to **Project Settings** (gear icon, bottom-left) → **Data API**.
+4. You will see:
+   - **Project URL** → this is your `NEXT_PUBLIC_SUPABASE_URL`
+   - **Project API keys** → copy the `anon` / `public` key → this is your `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+5. For the `SUPABASE_SERVICE_KEY` (only needed for the one-time seed script): on the same page, copy the `service_role` key (click the eye icon to reveal it). Keep this private — never expose it in frontend code.
+
+```
+NEXT_PUBLIC_SUPABASE_URL       → Project Settings → Data API → Project URL
+NEXT_PUBLIC_SUPABASE_ANON_KEY  → Project Settings → Data API → anon / public key
+SUPABASE_SERVICE_KEY           → Project Settings → Data API → service_role key
+```
+
+---
+
+#### B. LLM API Key — pick ONE provider
+
+You only need one of the three options below. All have free tiers sufficient for testing.
+
+**Option 1 — Anthropic (Claude)**
+1. Go to [console.anthropic.com](https://console.anthropic.com) and create an account.
+2. Click **API Keys** in the left sidebar → **Create Key**.
+3. Copy the key — it starts with `sk-ant-`. This is your `LLM_API_KEY`.
+4. New accounts get free credits. No credit card required initially.
+
+**Option 2 — OpenAI (GPT)**
+1. Go to [platform.openai.com](https://platform.openai.com) and create an account.
+2. Click your profile icon (top-right) → **API Keys** → **Create new secret key**.
+3. Copy the key — it starts with `sk-`. This is your `LLM_API_KEY`.
+4. You will need to add a small amount of credit ($5 minimum) to make API calls.
+
+**Option 3 — Google Gemini (Free)**
+1. Go to [aistudio.google.com/apikey](https://aistudio.google.com/apikey) and sign in with a Google account.
+2. Click **Create API Key** → select a Google Cloud project (or create one).
+3. Copy the key — it starts with `AIza`. This is your `LLM_API_KEY`.
+4. Gemini has a generous free tier with no billing required.
+
+> **Recommendation if you are just testing:** Use Google Gemini — it is completely free and requires no payment method.
+
+---
+
+#### C. Indian Kanoon API Key (₹500 Free Credit)
+
+Indian Kanoon is the legal database that verifies the citations.
+
+1. Go to [api.indiankanoon.org](https://api.indiankanoon.org) and click **Sign Up**.
+2. Fill in your name, email, and intended use (e.g. "Legal tech research / citation verification tool").
+3. Submit the form. The Indian Kanoon team reviews applications manually — approval usually takes **1–3 business days**.
+4. Once approved, you will receive an email with your API key.
+5. Your account starts with **₹500 free credit** (approximately 1000 citation lookups).
+
+> **Note:** Each citation verification costs ₹0.50 for the search + ₹0.30 for the metadata fetch = ₹0.80 per new citation. Citations are cached in Supabase after the first lookup, so repeated citations are completely free.
+
+---
+
+### Step 4 — Configure environment variables (`.env.local`)
 
 Copy the example file and fill in your keys:
 
@@ -203,7 +269,7 @@ The app detects your provider automatically from the key prefix — no extra con
 
 ---
 
-### Step 4 — Set up the Supabase database
+### Step 5 — Set up the Supabase database
 
 1. Go to your Supabase project → **SQL Editor**
 2. Run the two files below **in order**:
@@ -220,7 +286,7 @@ supabase/seed.sql     ← Loads 6 citation patterns + 30 IPC→BNS section mappi
 
 ---
 
-### Step 5 — Run the app
+### Step 6 — Run the app
 
 ```bash
 npm run dev
